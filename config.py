@@ -9,14 +9,15 @@ from pathlib import Path
 @dataclass
 class AppConfig:
     mode: str = "light"
-    analysis_duration: float = 10.0
-    face_hold_duration: float = 1.0
+    analysis_duration: float = 0.0
+    face_hold_duration: float = 0.0
     waiting_face_gap_tolerance: float = 0.4
     analyzing_face_absence_tolerance: float = 2.0
     verified_threshold: float = 35.0
     rejected_threshold: float = 66.0
     camera_index: int = 0
-    frame_buffer_size: int = 30
+    camera_unmirror: bool = True
+    frame_buffer_size: int = 8
     ear_threshold: float = 0.20
     log_level: str = "debug"
     light_checkpoint_path: str = "models/efficientnet_b4_finetuned.pth"
@@ -26,6 +27,13 @@ class AppConfig:
     mp_min_tracking_confidence: float = 0.35
     real_class_index: int = 0
     fake_class_index: int = 1
+    liveness_challenge_enabled: bool = False
+    challenge_timeout: float = 4.0
+    challenge_required_successes: int = 2
+    challenge_weight: float = 0.0
+    deepfake_weight: float = 0.55
+    blink_weight: float = 0.45
+    risk_smoothing_alpha: float = 0.8
 
 
 def _auto_discover_checkpoint(models_dir: Path, keywords: tuple[str, ...]) -> str | None:

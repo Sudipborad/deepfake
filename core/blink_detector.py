@@ -25,6 +25,7 @@ class BlinkMetrics:
 	ear: float
 	blink_count: int
 	blink_pattern_score: float
+	passive_motion_score: float
 
 
 class BlinkDetector:
@@ -39,6 +40,7 @@ class BlinkDetector:
 		self.consecutive_frames = consecutive_frames
 		self._closed_counter = 0
 		self._blink_count = 0
+		self._ear_history: list[float] = []
 
 	def _extract_eye(self, landmarks: Sequence[Sequence[float]], indices: Sequence[int]) -> list[list[float]]:
 		return [[float(landmarks[i][0]), float(landmarks[i][1])] for i in indices]
@@ -46,7 +48,12 @@ class BlinkDetector:
 	def process(self, landmarks: Optional[Sequence[Sequence[float]]]) -> BlinkMetrics:
 		"""Compute EAR, update blink count, and return liveness score in [0, 1]."""
 		if landmarks is None or len(landmarks) < 388:
-			return BlinkMetrics(ear=0.0, blink_count=self._blink_count, blink_pattern_score=0.5)
+			return BlinkMetrics(
+				ear=0.0,
+				blink_count=self._blink_count,
+				blink_pattern_score=0.5,
+				passive_motion_score=0.5,
+			)
 
 		left = self._extract_eye(landmarks, self.LEFT_EYE)
 		right = self._extract_eye(landmarks, self.RIGHT_EYE)
@@ -59,6 +66,10 @@ class BlinkDetector:
 				self._blink_count += 1
 			self._closed_counter = 0
 
+		self._ear_history.append(ear)
+		if len(self._ear_history) > 20:
+			self._ear_history.pop(0)
+
 		# Higher is more suspicious: closed eyes too often or unnaturally still.
 		if ear < self.ear_threshold * 0.8:
 			blink_pattern_score = 0.8
@@ -67,4 +78,20 @@ class BlinkDetector:
 		else:
 			blink_pattern_score = 0.2
 
-		return BlinkMetrics(ear=ear, blink_count=self._blink_count, blink_pattern_score=blink_pattern_score)
+		ear_range = 0.0
+		if len(self._ear_history) >= 3:
+			ear_range = max(self._ear_history) - min(self._ear_history)
+
+		if ear_range < 0.015:
+			passive_motion_score = 0.75
+		elif ear_range < 0.03:
+			passive_motion_score = 0.5
+		else:
+			passive_motion_score = 0.25
+
+		return BlinkMetrics(
+			ear=ear,
+			blink_count=self._blink_count,
+			blink_pattern_score=blink_pattern_score,
+			passive_motion_score=passive_motion_score,
+		)

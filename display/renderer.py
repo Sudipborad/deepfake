@@ -34,6 +34,8 @@ class Renderer:
         warning: str | None = None,
         strict_mode: bool = False,
         popup_message: str | None = None,
+        debug_overlay: bool = False,
+        debug_lines: list[str] | None = None,
     ):
         h, w = frame.shape[:2]
         zones = split_layout(w, h)
@@ -56,7 +58,26 @@ class Renderer:
         draw_score_bar(frame, "Liveness", verdict_pkg.blink_score, px + 16, py + 180)
 
         risk = max(0.0, min(100.0, float(verdict_pkg.risk_score)))
-        draw_text(frame, f"Risk Score: {risk:0.1f}", px + 16, py + 240, scale=0.7, thickness=2)
+        challenge_progress = getattr(verdict_pkg, "challenge_progress", "0/0")
+        challenge_prompt = getattr(verdict_pkg, "challenge_prompt", None)
+        show_challenge = challenge_progress not in ("off", "n/a") or bool(challenge_prompt)
+        if show_challenge:
+            draw_text(frame, f"Challenge: {challenge_progress}", px + 16, py + 238, scale=0.55, thickness=1)
+            if challenge_prompt:
+                draw_text(frame, f"Do now: {challenge_prompt}", px + 16, py + 260, color=(255, 230, 120), scale=0.55, thickness=1)
+                risk_y = py + 286
+            else:
+                risk_y = py + 268
+        else:
+            risk_y = py + 246
+        draw_text(frame, f"Risk Score: {risk:0.1f}", px + 16, risk_y, scale=0.7, thickness=2)
+
+        if debug_overlay and debug_lines:
+            dx = px + 16
+            dy = py + 310
+            for line in debug_lines[:6]:
+                draw_text(frame, line, dx, dy, color=(200, 255, 255), scale=0.45, thickness=1)
+                dy += 20
 
         if warning:
             cv2.rectangle(frame, (12, h - 46), (w - 12, h - 12), (0, 0, 180), -1)

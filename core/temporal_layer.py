@@ -9,15 +9,19 @@ from typing import Deque
 class TemporalLayer:
     """Maintains a rolling window and returns recency-weighted averages."""
 
-    def __init__(self, window_size: int = 30) -> None:
+    def __init__(self, window_size: int = 30, ema_alpha: float = 0.65) -> None:
         self.window_size = window_size
         self._scores: Deque[float] = deque(maxlen=window_size)
+        self._ema: float | None = None
+        self._ema_alpha = max(0.0, min(1.0, float(ema_alpha)))
 
     def update(self, value: float) -> float:
-        self._scores.append(float(value))
-        if not self._scores:
-            return 0.5
+        score = float(value)
+        self._scores.append(score)
 
-        weights = list(range(1, len(self._scores) + 1))
-        weighted_sum = sum(v * w for v, w in zip(self._scores, weights))
-        return weighted_sum / sum(weights)
+        if self._ema is None:
+            self._ema = score
+            return score
+
+        self._ema = self._ema_alpha * score + (1.0 - self._ema_alpha) * self._ema
+        return self._ema

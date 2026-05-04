@@ -37,6 +37,8 @@ class ModelInferenceEngine:
         self.last_warning: str | None = None
         self.real_class_index = real_class_index
         self.fake_class_index = fake_class_index
+        self._norm_mean = torch.tensor([0.485, 0.456, 0.406], device=self.device).view(1, 3, 1, 1)
+        self._norm_std = torch.tensor([0.229, 0.224, 0.225], device=self.device).view(1, 3, 1, 1)
         self.model = self._load_model(mode)
 
     def _extract_state_dict(self, checkpoint_obj):
@@ -181,9 +183,8 @@ class ModelInferenceEngine:
         resized = cv2.resize(rgb, (size, size), interpolation=cv2.INTER_AREA)
         tensor = torch.from_numpy(resized).float() / 255.0
         tensor = tensor.permute(2, 0, 1).unsqueeze(0)
-        mean = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
-        std = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
-        tensor = (tensor - mean) / std
+        tensor = tensor.to(self.device)
+        tensor = (tensor - self._norm_mean) / self._norm_std
         return tensor.to(self.device)
 
     def switch_mode(self, mode: str) -> None:
@@ -212,6 +213,13 @@ class ModelInferenceEngine:
             return float(torch.sigmoid(out[0, 0]).item())
         if classes == 2:
             probs = torch.softmax(out[0], dim=0)
+            ri = self.real_class_index
+            fi = self.fake_class_index
+            if 0 <= ri < classes and 0 <= fi < classes and ri != fi:
+                numerator = float(probs[fi].item())
+                denominator = float((probs[fi] + probs[ri]).item())
+                if denominator > 0:
+                    return numerator / denominator
             return float(probs[1].item())
 
         # Multiclass proxy: derive fake-vs-real score from configured indices.
@@ -229,8 +237,5 @@ class ModelInferenceEngine:
 
     def infer_frame(self, frame) -> float:
         self.frame_buffer.append(frame)
-        if len(self.frame_buffer) < self.frame_buffer.maxlen:
-            return 0.5
-
         raw_score = self._raw_inference(frame)
         return self.temporal.update(raw_score)
